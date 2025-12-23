@@ -1,0 +1,71 @@
+version: "3.8"
+
+# Windows deployment (сервер): PostgreSQL/Redis/MeiliSearch/MinIO
+# Postgres host port 5433 (т.к. 5432 и 5440 заняты)
+# Для безопасности рекомендуется ограничить доступ firewall'ом или использовать BIND_IP=127.0.0.1 + SSH tunnel
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: avtoglass-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-medusa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-medusa_password}
+      POSTGRES_DB: ${POSTGRES_DB:-avtoglass}
+    ports:
+      # host:container
+      - "${BIND_IP:-0.0.0.0}:5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-medusa}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: avtoglass-redis
+    restart: unless-stopped
+    ports:
+      - "${BIND_IP:-0.0.0.0}:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.6
+    container_name: avtoglass-meilisearch
+    restart: unless-stopped
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-avtoglass_search_key_change_in_production}
+      MEILI_NO_ANALYTICS: true
+    ports:
+      - "${BIND_IP:-0.0.0.0}:7700:7700"
+    volumes:
+      - meilisearch_data:/meili_data
+
+  minio:
+    image: quay.io/minio/minio:latest
+    container_name: avtoglass-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-avtoglass}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-avtoglass_secret}
+    command: server /data --console-address ":9001"
+    ports:
+      - "${BIND_IP:-0.0.0.0}:9000:9000"
+      - "${BIND_IP:-0.0.0.0}:9001:9001"
+    volumes:
+      - minio_data:/data
+
+volumes:
+  postgres_data:
+  redis_data:
+  meilisearch_data:
+  minio_data:
